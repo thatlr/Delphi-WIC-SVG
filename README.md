@@ -72,7 +72,7 @@ Notes:
   some way imcompatible to COM (as the implementation is done directly in C++):
   * For overloaded methods, the order of the methods in the VMT is different from the order in the header file.
   * The MSVC C++ handling of small structs as return values is different than COM expects ("The oracle always tells the truth, even when it is wrong: COM method calls with a user-defined type as a return value" https://devblogs.microsoft.com/oldnewthing/20220113-00/?p=106152).
-    To handle this, if the return type is a "struct" and if its size is at most 32/64 bit, the Delphi method declaration has use an "out" parameter.
+    To handle this, if the return type is a "struct" and if its size is at most 32/64 bit, the Delphi method declaration must insert it as an "out" parameter in the first position.
     
     For example, for ID2D1Bitmap::GetPixelFormat() the header file d2d1.h contains:
     
