@@ -71,7 +71,7 @@ Notes:
 - The Direct2D header files in the Windows SDK are special, as they provide definitions of COM interfaces, but are in
   some way imcompatible to COM (as the implementation is done directly in C++y):
   * In case of overloaded methods, the order of the methods in header file is different from the order in the VMT.
-  * The MSVC C++ handling of small structs as return values is different than COM expects (https://devblogs.microsoft.com/oldnewthing/20220113-00/?p=106152/).
+  * The MSVC C++ handling of small structs as return values is different than COM expects ("The oracle always tells the truth, even when it is wrong: COM method calls with a user-defined type as a return value" https://devblogs.microsoft.com/oldnewthing/20220113-00/?p=106152/).
 
 
 ## Tested with:
