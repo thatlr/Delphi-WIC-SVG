@@ -5,7 +5,7 @@ Provides two TGraphic descendants to handle image files:
 - TSvgImage
 
 ## TWicImage
-Implements a TGraphic descendant which supports the following picture formats:
+Implements a TGraphic descendant which supports the following picture formats via Windows Imaging Components (WIC):
   - BMP
   - GIF
   - ICO
@@ -13,6 +13,8 @@ Implements a TGraphic descendant which supports the following picture formats:
   - PNG
   - TIFF
   - Windows Media Photo / HD Photo
+
+https://learn.microsoft.com/en-us/windows/win32/wic
 
 Notes:
   - TWICImage requires COM.
@@ -33,6 +35,8 @@ Based on Vcl.Graphics.pas from Delphi 10.1, but is really a complete reimplement
 Implements a TGraphic descendant which supports the following picture formats:
   - SVG
   - SVGZ
+
+https://learn.microsoft.com/en-us/windows/win32/direct2d/svg-support
 
 Notes:
 - TSvgImage does not require COM.
