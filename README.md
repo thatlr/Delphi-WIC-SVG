@@ -69,10 +69,18 @@ Notes:
 - The VCL TBitmap class mishandles transparency in various ways (look at the comments in WindowsImaging.pas, as also in
   demo/MainForm.pas). Try to avoid it.
 - The Direct2D header files in the Windows SDK are special, as they provide definitions of COM interfaces, but are in
-  some way imcompatible to COM (as the implementation is done directly in C++y):
-  * In case of overloaded methods, the order of the methods in the header file is different from the order in the VMT.
-  * The MSVC C++ handling of small structs as return values is different than COM expects ("The oracle always tells the truth, even when it is wrong: COM method calls with a user-defined type as a return value" https://devblogs.microsoft.com/oldnewthing/20220113-00/?p=106152/).
-    To handle this, the Delphi method declaration has to turn the return value into "var" parameter.
+  some way imcompatible to COM (as the implementation is done directly in C++):
+  * For overloaded methods, the order of the methods in the VMT is different from the order in the header file.
+  * The MSVC C++ handling of small structs as return values is different than COM expects ("The oracle always tells the truth, even when it is wrong: COM method calls with a user-defined type as a return value" https://devblogs.microsoft.com/oldnewthing/20220113-00/?p=106152).
+    To handle this, if the return type is a "struct" and if its size is at most 32/64 bit, the Delphi method declaration has use an "out" parameter.
+    
+    For example, for ID2D1Bitmap::GetPixelFormat() the header file d2d1.h contains:
+    
+        STDMETHOD_(D2D1_PIXEL_FORMAT, GetPixelFormat)() CONST PURE;
+    
+    The equivalent declaration in Delphi is:
+    
+        procedure GetPixelFormat(out pixelFormat: TD2D1_PIXEL_FORMAT); stdcall;
 
 ## Tested with:
 - Delphi XE
