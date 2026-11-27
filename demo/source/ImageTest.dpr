@@ -5,12 +5,12 @@ program ImageTest;
 {$R 'Manifest.res' 'Manifest.rc'}
 
 uses
-  WinMemMgr,
-  MemTest,
+  //WinMemMgr,
+  //MemTest,
   FixAtomLeak,
-  VclFixPack,
-  CorrectLocale,
-  StackTrace,
+  //VclFixPack,
+  //CorrectLocale,
+  //StackTrace,
   Windows,
   Forms,
   MainForm in 'MainForm.pas' {fMainForm};

@@ -1,4 +1,4 @@
-﻿	<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+﻿﻿	<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
 		<PropertyGroup>
 			<ProjectGuid>{5A7BA398-A484-4BEB-8E37-B32E2ED434FF}</ProjectGuid>
 			<ProjectVersion>12.3</ProjectVersion>
@@ -42,7 +42,7 @@
 			<DCC_ASG_TO_TYPED_CONST>error</DCC_ASG_TO_TYPED_CONST>
 			<DCC_UsePackage>rtl;vcl;MyComponents</DCC_UsePackage>
 			<BRCC_OutputDir>..\dcu</BRCC_OutputDir>
-			<DCC_UnitSearchPath>$(DCC_UnitSearchPath)</DCC_UnitSearchPath>
+			<DCC_UnitSearchPath>lib;..\..\source;$(DCC_UnitSearchPath)</DCC_UnitSearchPath>
 			<DCC_MapFile>3</DCC_MapFile>
 			<DCC_DcuOutput>..\dcu</DCC_DcuOutput>
 			<DCC_ExeOutput>..\bin</DCC_ExeOutput>

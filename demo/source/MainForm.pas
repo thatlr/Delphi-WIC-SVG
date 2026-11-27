@@ -53,13 +53,19 @@ procedure TfMainForm.FormCreate(Sender: TObject);
 var
   tmp: TWICImage;
 begin
+  if cSvgImage.Picture.Graphic = nil then begin
+	Application.MessageBox('No package is installed in the IDE which contains TSvgImage.', nil);
+	Application.Terminate;
+	exit;
+  end;
+
   tmp := TWICImage.Create;
   try
     //tmp.LoadFromFile('..\BMP-32bppBGRA.bmp');
     //tmp.LoadFromFile('..\BMP-256-colors.bmp');
 
     // TSvgImage.Width and Height are used to create the bitmap in the following Assign():
-    cSvgImage.Picture.Graphic.SetSize(cBmpImage.ClientWidth, cBmpImage.ClientHeight);
+	cSvgImage.Picture.Graphic.SetSize(cBmpImage.ClientWidth, cBmpImage.ClientHeight);
 
     // this conversion will produce a bitmap, as this is the native format for any kind of pixel image:
     tmp.Assign(cSvgImage.Picture.Graphic);
@@ -75,6 +81,8 @@ begin
   finally
     tmp.Free;
   end;
+
+  cTimer.Enabled := true;
 end;
 
 
