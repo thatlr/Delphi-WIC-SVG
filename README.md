@@ -28,7 +28,7 @@ Based on Vcl.Graphics.pas from Delphi 10.1, but is really a complete reimplement
   - The original image data is not retained, the resulting WIC bitmap is kept.
   - In the VCL implementation, TWICImage.Draw() relies on TBitmap.Draw(). But this does not correctly handle
     transparency, as it does not check if the target device driver supports AlphaBlend (which most printer drivers
-    do not). Therefore, GID DIB sections are employed as render cache.
+    do not). Therefore, GDI DIB sections are employed as render cache.
 
 ## TSvgImage
 
