@@ -68,7 +68,7 @@ Notes:
   Instead, just use PNG as this is well handled by a wide range of applications.
 - The VCL TBitmap class mishandles transparency in various ways (look at the comments in WindowsImaging.pas, as also in
   demo/MainForm.pas). Try to avoid it.
-- The Direct2D header files in the Windows SDK are special, as they provide definitions of COM interface, but are in
+- The Direct2D header files in the Windows SDK are special, as they provide definitions of COM interfaces, but are in
   some way imcompatible to COM (as the implementation is done directly in C++y):
   * In case of overloaded methods, the order of the methods in header file is different from the order in the VMT.
   * The MSVC C++ handling of small structs as return values is different than COM expects (https://devblogs.microsoft.com/oldnewthing/20220113-00/?p=106152/).
