@@ -103,7 +103,6 @@ const
     IID_ID2D1Factory7: TGUID = '{bdc2bdd3-b96c-4de6-bdf7-99d4745454de}';
 
 type
-    {$IFNDEF FPC}
     LONG = longint;
     SIZE_T = ULONG_PTR;
     HMONITOR = THANDLE;
@@ -111,7 +110,6 @@ type
     pUInt32 = PDWord;
     pInt32 = PLongint;
     pUInt8 = pbyte;
-    {$ENDIF}
 
     TD2D1_INK_NIB_SHAPE = (
         D2D1_INK_NIB_SHAPE_ROUND = 0,
@@ -293,12 +291,6 @@ type
         function GetNibShape(): TD2D1_INK_NIB_SHAPE; stdcall;
     end;
 
-    {$IFDEF FPC}
-    { ID2D1InkStyleHelper }
-    ID2D1InkStyleHelper = type helper for ID2D1InkStyle
-        procedure SetNibTransform(const transform: TD2D1_MATRIX_3X2_F); stdcall; overload;
-    end;
-    {$ENDIF}
 
     ID2D1Ink = interface(ID2D1Resource)
         ['{b499923b-7029-478f-a8b3-432c7c5f5312}']
@@ -325,25 +317,6 @@ type
         function GetBounds(inkStyle: ID2D1InkStyle; const worldTransform: TD2D1_MATRIX_3X2_F; out bounds: TD2D1_RECT_F): HResult; stdcall;
     end;
 
-    {$IFDEF FPC}
-    { ID2D1InkHelper }
-
-    ID2D1InkHelper = type helper for ID2D1Ink
-        procedure SetStartPoint(const startPoint: TD2D1_INK_POINT); stdcall; overload;
-        function SetSegmentAtEnd(const segment: TD2D1_INK_BEZIER_SEGMENT): HResult;
-            stdcall; overload;
-        function StreamAsGeometry(inkStyle: ID2D1InkStyle; const worldTransform: TD2D1_MATRIX_3X2_F; flatteningTolerance: single;
-            geometrySink: ID2D1SimplifiedGeometrySink): HResult;
-            stdcall; overload;
-        function StreamAsGeometry(inkStyle: ID2D1InkStyle; const worldTransform: TD2D1_MATRIX_3X2_F;
-            geometrySink: ID2D1SimplifiedGeometrySink): HResult;
-            stdcall; overload;
-        function StreamAsGeometry(inkStyle: ID2D1InkStyle; const worldTransform: PD2D1_MATRIX_3X2_F;
-            geometrySink: ID2D1SimplifiedGeometrySink): HResult;
-            stdcall; overload;
-    end;
-    {$ENDIF}
-
 
     ID2D1GradientMesh = interface(ID2D1Resource)
         ['{f292e401-c050-4cde-83d7-04962d3b23c2}']
@@ -369,16 +342,6 @@ type
         function TrimCache(const rectangleToPreserve: PD2D1_RECT_U): HResult; stdcall;
         procedure GetSource(out wicBitmapSource: IWICBitmapSource); stdcall;
     end;
-
-    {$IFDEF FPC}
-    { ID2D1ImageSourceFromWicHelper }
-    ID2D1ImageSourceFromWicHelper = type helper for ID2D1ImageSourceFromWic
-        function EnsureCached(const rectangleToFill: TD2D1_RECT_U): HResult;
-            stdcall; overload;
-        function TrimCache(const rectangleToPreserve: TD2D1_RECT_U): HResult;
-            stdcall; overload;
-    end;
-    {$ENDIF}
 
 
     // Represents an image source which shares resources with an original image source.
@@ -424,26 +387,6 @@ type
         function CreateTransformedImageSource(imageSource: ID2D1ImageSource; const properties: TD2D1_TRANSFORMED_IMAGE_SOURCE_PROPERTIES;
             out transformedImageSource: ID2D1TransformedImageSource): HResult; stdcall;
     end;
-
-    {$IFDEF FPC}
-    { ID2D1DeviceContext2Helper }
-
-    ID2D1DeviceContext2Helper = type helper for ID2D1DeviceContext2
-        function CreateInk(const startPoint: TD2D1_INK_POINT; out ink: ID2D1Ink): HResult;
-            stdcall; overload;
-        function CreateInkStyle(const inkStyleProperties: TD2D1_INK_STYLE_PROPERTIES; out inkStyle: ID2D1InkStyle): HResult;
-            stdcall; overload;
-        function CreateImageSourceFromWic(wicBitmapSource: IWICBitmapSource; loadingOptions: TD2D1_IMAGE_SOURCE_LOADING_OPTIONS;
-            out imageSource: ID2D1ImageSourceFromWic): HResult;
-            stdcall; overload;
-        function CreateImageSourceFromWic(wicBitmapSource: IWICBitmapSource; out imageSource: ID2D1ImageSourceFromWic): HResult;
-            stdcall; overload;
-        procedure DrawGdiMetafile(gdiMetafile: ID2D1GdiMetafile; const destinationRectangle: TD2D1_RECT_F; const sourceRectangle: TD2D1_RECT_F);
-            stdcall; overload;
-        procedure DrawGdiMetafile(gdiMetafile: ID2D1GdiMetafile; const destinationRectangle: TD2D1_RECT_F;
-            const sourceRectangle: PD2D1_RECT_F = nil); stdcall; overload;
-    end;
-    {$ENDIF}
 
 
 
@@ -528,16 +471,6 @@ type
             spriteOptions: TD2D1_SPRITE_OPTIONS = D2D1_SPRITE_OPTIONS_NONE); stdcall;
     end;
 
-    {$IFDEF FPC}
-    { ID2D1DeviceContext3Helper }
-
-    ID2D1DeviceContext3Helper = type helper for ID2D1DeviceContext3
-        procedure DrawSpriteBatch(spriteBatch: ID2D1SpriteBatch; bitmap: ID2D1Bitmap;
-            interpolationMode: TD2D1_BITMAP_INTERPOLATION_MODE = D2D1_BITMAP_INTERPOLATION_MODE_LINEAR;
-            spriteOptions: TD2D1_SPRITE_OPTIONS = D2D1_SPRITE_OPTIONS_NONE); stdcall; overload;
-    end;
-    {$ENDIF}
-
 
     ID2D1Device3 = interface(ID2D1Device2)
         ['{852f2087-802c-4037-ab60-ff2e7ee6fc01}']
@@ -603,17 +536,6 @@ type
             out glyphImage: ID2D1CommandList): HResult; stdcall;
     end;
 
-    {$IFDEF FPC}
-    { ID2D1DeviceContext4Helper }
-
-    ID2D1DeviceContext4Helper = type helper for ID2D1DeviceContext4
-    procedure DrawText(const Text: PWCHAR; stringLength: uint32; textFormat: IDWriteTextFormat;
-        const layoutRect: TD2D1_RECT_F; defaultFillBrush: ID2D1Brush = nil; svgGlyphStyle: ID2D1SvgGlyphStyle = nil;
-        colorPaletteIndex: uint32 = 0; options: TD2D1_DRAW_TEXT_OPTIONS = D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT;
-        measuringMode: TDWRITE_MEASURING_MODE = DWRITE_MEASURING_MODE_NATURAL); stdcall; overload;
-    end;
-    {$ENDIF}
-
 
 
     ID2D1Device4 = interface(ID2D1Device3)
@@ -659,15 +581,6 @@ type
         function CreateColorContextFromSimpleColorProfile(const simpleProfile: PD2D1_SIMPLE_COLOR_PROFILE;
             out colorContext: ID2D1ColorContext1): HResult; stdcall;
     end;
-
-    {$IFDEF FPC}
-    { ID2D1DeviceContext5Helper }
-    ID2D1DeviceContext5Helper = type helper for ID2D1DeviceContext5
-        function CreateColorContextFromSimpleColorProfile(const simpleProfile: TD2D1_SIMPLE_COLOR_PROFILE;
-            out colorContext: ID2D1ColorContext1): HResult;
-            stdcall; overload;
-    end;
-    {$ENDIF}
 
 
     ID2D1Device5 = interface(ID2D1Device4)
@@ -763,7 +676,6 @@ function SimpleColorProfile(const redPrimary: TD2D1_POINT_2F; const greenPrimary
 implementation
 
 
-
 function GradientMeshPatch(point00: TD2D1_POINT_2F; point01: TD2D1_POINT_2F; point02: TD2D1_POINT_2F;
     point03: TD2D1_POINT_2F; point10: TD2D1_POINT_2F; point11: TD2D1_POINT_2F; point12: TD2D1_POINT_2F;
     point13: TD2D1_POINT_2F; point20: TD2D1_POINT_2F; point21: TD2D1_POINT_2F; point22: TD2D1_POINT_2F; point23: TD2D1_POINT_2F;
@@ -804,7 +716,6 @@ begin
 
     Result := newPatch;
 end;
-
 
 
 function GradientMeshPatchFromCoonsPatch(point0: TD2D1_POINT_2F; point1: TD2D1_POINT_2F; point2: TD2D1_POINT_2F;
@@ -861,7 +772,6 @@ begin
 end;
 
 
-
 function InkPoint(point: TD2D1_POINT_2F; radius: single): TD2D1_INK_POINT;
 var
     inkPoint: TD2D1_INK_POINT;
@@ -871,7 +781,6 @@ begin
     inkPoint.radius := radius;
     Result := inkPoint;
 end;
-
 
 
 function InkBezierSegment(point1: TD2D1_INK_POINT; point2: TD2D1_INK_POINT; point3: TD2D1_INK_POINT): TD2D1_INK_BEZIER_SEGMENT;
@@ -885,7 +794,6 @@ begin
 end;
 
 
-
 function InkStyleProperties(nibShape: TD2D1_INK_NIB_SHAPE; nibTransform: TD2D1_MATRIX_3X2_F): TD2D1_INK_STYLE_PROPERTIES;
 var
     inkStyleProperties: TD2D1_INK_STYLE_PROPERTIES;
@@ -894,7 +802,6 @@ begin
     inkStyleProperties.nibTransform := nibTransform;
     Result := inkStyleProperties;
 end;
-
 
 
 function InfiniteRectU: TD2D1_RECT_U;
@@ -906,7 +813,6 @@ begin
 end;
 
 
-
 function SimpleColorProfile(const redPrimary: TD2D1_POINT_2F; const greenPrimary: TD2D1_POINT_2F; const bluePrimary: TD2D1_POINT_2F;
     const gamma: TD2D1_GAMMA1; const whitePointXZ: TD2D1_POINT_2F): TD2D1_SIMPLE_COLOR_PROFILE;
 begin
@@ -916,172 +822,5 @@ begin
     Result.gamma := gamma;
     Result.whitePointXZ := whitePointXZ;
 end;
-
-{$IFDEF FPC}
-
-{ ID2D1DeviceContext5Helper }
-
-function ID2D1DeviceContext5Helper.CreateColorContextFromSimpleColorProfile(const simpleProfile: TD2D1_SIMPLE_COLOR_PROFILE;
-    out colorContext: ID2D1ColorContext1): HResult; stdcall;
-begin
-    Result := CreateColorContextFromSimpleColorProfile(@simpleProfile, colorContext);
-end;
-
-{$ENDIF}
-
-
-{$IFDEF FPC}
-
-{ ID2D1DeviceContext4Helper }
-
-procedure ID2D1DeviceContext4Helper.DrawText(const Text: PWCHAR; stringLength: uint32; textFormat: IDWriteTextFormat;
-    const layoutRect: TD2D1_RECT_F; defaultFillBrush: ID2D1Brush; svgGlyphStyle: ID2D1SvgGlyphStyle; colorPaletteIndex: uint32;
-    options: TD2D1_DRAW_TEXT_OPTIONS; measuringMode: TDWRITE_MEASURING_MODE);
-    stdcall;
-begin
-    DrawText(Text, stringLength, textFormat, @layoutRect, defaultFillBrush, svgGlyphStyle, colorPaletteIndex, options, measuringMode);
-end;
-
-{$ENDIF}
-
-
-{$IFDEF FPC}
-
-{ ID2D1DeviceContext3Helper }
-
-procedure ID2D1DeviceContext3Helper.DrawSpriteBatch(spriteBatch: ID2D1SpriteBatch; bitmap: ID2D1Bitmap;
-    interpolationMode: TD2D1_BITMAP_INTERPOLATION_MODE; spriteOptions: TD2D1_SPRITE_OPTIONS); stdcall;
-begin
-    DrawSpriteBatch(spriteBatch, 0, spriteBatch.GetSpriteCount(), bitmap, interpolationMode, spriteOptions);
-end;
-
-{$ENDIF}
-
-
-{$IFDEF FPC}
-
-{ ID2D1DeviceContext2Helper }
-
-function ID2D1DeviceContext2Helper.CreateInk(const startPoint: TD2D1_INK_POINT; out ink: ID2D1Ink): HResult; stdcall;
-begin
-    Result := CreateInk(@startPoint, ink);
-end;
-
-
-
-function ID2D1DeviceContext2Helper.CreateInkStyle(const inkStyleProperties: TD2D1_INK_STYLE_PROPERTIES;
-    out inkStyle: ID2D1InkStyle): HResult; stdcall;
-begin
-    Result := CreateInkStyle(@inkStyleProperties, inkStyle);
-end;
-
-
-
-function ID2D1DeviceContext2Helper.CreateImageSourceFromWic(wicBitmapSource: IWICBitmapSource;
-    loadingOptions: TD2D1_IMAGE_SOURCE_LOADING_OPTIONS; out imageSource: ID2D1ImageSourceFromWic): HResult; stdcall;
-begin
-    Result := CreateImageSourceFromWic(wicBitmapSource, loadingOptions, D2D1_ALPHA_MODE_UNKNOWN, imageSource);
-end;
-
-
-
-function ID2D1DeviceContext2Helper.CreateImageSourceFromWic(wicBitmapSource: IWICBitmapSource;
-    out imageSource: ID2D1ImageSourceFromWic): HResult; stdcall;
-begin
-    Result := CreateImageSourceFromWic(wicBitmapSource, D2D1_IMAGE_SOURCE_LOADING_OPTIONS_NONE, D2D1_ALPHA_MODE_UNKNOWN, imageSource);
-end;
-
-
-
-procedure ID2D1DeviceContext2Helper.DrawGdiMetafile(gdiMetafile: ID2D1GdiMetafile; const destinationRectangle: TD2D1_RECT_F;
-    const sourceRectangle: TD2D1_RECT_F); stdcall;
-begin
-    DrawGdiMetafile(gdiMetafile, @destinationRectangle, @sourceRectangle);
-end;
-
-
-
-procedure ID2D1DeviceContext2Helper.DrawGdiMetafile(gdiMetafile: ID2D1GdiMetafile; const destinationRectangle: TD2D1_RECT_F;
-    const sourceRectangle: PD2D1_RECT_F); stdcall;
-begin
-    DrawGdiMetafile(gdiMetafile, @destinationRectangle, sourceRectangle);
-end;
-
-{$ENDIF}
-
-
-{$IFDEF FPC}
-
-{ ID2D1ImageSourceFromWicHelper }
-
-function ID2D1ImageSourceFromWicHelper.EnsureCached(const rectangleToFill: TD2D1_RECT_U): HResult; stdcall;
-begin
-    Result := EnsureCached(@rectangleToFill);
-end;
-
-
-
-function ID2D1ImageSourceFromWicHelper.TrimCache(const rectangleToPreserve: TD2D1_RECT_U): HResult; stdcall;
-begin
-    Result := TrimCache(@rectangleToPreserve);
-end;
-
-{$ENDIF}
-
-{$IFDEF FPC}
-
-{ ID2D1InkHelper }
-
-procedure ID2D1InkHelper.SetStartPoint(const startPoint: TD2D1_INK_POINT);
-    stdcall;
-begin
-    SetStartPoint(@startPoint);
-end;
-
-
-
-function ID2D1InkHelper.SetSegmentAtEnd(const segment: TD2D1_INK_BEZIER_SEGMENT): HResult; stdcall;
-begin
-    Result := SetSegmentAtEnd(@segment);
-end;
-
-
-
-function ID2D1InkHelper.StreamAsGeometry(inkStyle: ID2D1InkStyle; const worldTransform: TD2D1_MATRIX_3X2_F;
-    flatteningTolerance: single; geometrySink: ID2D1SimplifiedGeometrySink): HResult; stdcall;
-begin
-    Result := StreamAsGeometry(inkStyle, @worldTransform, flatteningTolerance, geometrySink);
-end;
-
-
-
-function ID2D1InkHelper.StreamAsGeometry(inkStyle: ID2D1InkStyle; const worldTransform: TD2D1_MATRIX_3X2_F;
-    geometrySink: ID2D1SimplifiedGeometrySink): HResult; stdcall;
-begin
-    Result := StreamAsGeometry(inkStyle, @worldTransform, D2D1_DEFAULT_FLATTENING_TOLERANCE, geometrySink);
-end;
-
-
-
-function ID2D1InkHelper.StreamAsGeometry(inkStyle: ID2D1InkStyle; const worldTransform: PD2D1_MATRIX_3X2_F;
-    geometrySink: ID2D1SimplifiedGeometrySink): HResult; stdcall;
-begin
-    Result := StreamAsGeometry(inkStyle, worldTransform, D2D1_DEFAULT_FLATTENING_TOLERANCE, geometrySink);
-end;
-
-{$ENDIF}
-
-
-{$IFDEF FPC}
-
-{ ID2D1InkStyleHelper }
-
-procedure ID2D1InkStyleHelper.SetNibTransform(const transform: TD2D1_MATRIX_3X2_F); stdcall;
-begin
-    SetNibTransform(@transform);
-end;
-
-{$ENDIF}
-
 
 end.
