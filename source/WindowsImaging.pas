@@ -849,7 +849,8 @@ end;
 
 // Creates a memory buffer and then renders <Src> into it. The image is strechted in both dimensions independently to
 // fit the bitmap into <Width, Height>.
-// When <WithAlpha> is true, the resulting bitmap consists of pre-multiplied BGRA pixels, else of BGR pixels.
+// For HasAlpha=true and BitmapFmt = TBitmapFmt.bfOpaque, the resulting bitmap is blended with a white background to
+// properly remove the transparency.
 constructor TCacheBitmap.CreateFromWIC(const Src: IWICBitmap; HasAlpha: boolean; Width, Height: uint32; Rotation: TRotation; BitmapFmt: TBitmapFmt);
 var
   Rotator: IWICBitmapFlipRotator;
@@ -886,7 +887,6 @@ end;
 
 // Creates a memory buffer and then renders <Src> into it. The image is strechted in both dimensions independently to
 // fit the bitmap into <Width, Height>.
-// When <WithAlpha> is true, the resulting bitmap consists of pre-multiplied BGRA pixels, else of BGR pixels.
 constructor TCacheBitmap.CreateFromSVG(const Src: ISVG; Width, Height: uint32; Rotation: TRotation; BitmapFmt: TBitmapFmt);
 var
   Background: TColor;
@@ -1255,18 +1255,6 @@ end;
 
 
 procedure TWICImage.Assign(Source: TPersistent);
-
-  function _CopyBitmap(Src: TBitmap): TBitmap;
-  begin
-    Result := TBitmap.Create;
-    try
-      Result.Assign(Src);
-    except
-      Result.Free;
-      raise;
-    end;
-  end;
-
 var
   SrcImage: TWICImage;
   tmp: TStream;
