@@ -38,6 +38,7 @@
 
   https://github.com/microsoft/win32metadata/issues/600
   https://learn.microsoft.com/en-us/answers/questions/61930/wrong-method-sequence-in-id2d1svgelement-api
+  The oracle always tells the truth, even when it is wrong: COM method calls with a user-defined type as a return value: https://devblogs.microsoft.com/oldnewthing/20220113-00/?p=106152
 }
 
 unit DX12.D3DCommon;
