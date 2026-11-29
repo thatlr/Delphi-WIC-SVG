@@ -22,7 +22,7 @@ Notes:
     a white background is used.
 
 Based on Vcl.Graphics.pas from Delphi 10.1, but is really a complete reimplementation:
-  - All methods is cleaned up and/or restructured.
+  - All methods are cleaned up and/or are restructured.
   - Error-checking at all GDI and WIC calls.
   - Setting up FImagingFactory is now thread-safe.
   - The original image data is not retained, the resulting WIC bitmap is kept.
@@ -52,16 +52,18 @@ Notes:
   "When you use an ID2D1DCRenderTarget, it renders Direct2D content to an internal bitmap, and then renders the bitmap
   to the DC with GDI."
   This means that SVG is no replacement for EMF (Enhanced Metafile): When creating a print job, instead of a few drawing
-  commands, a whole bitmap is sent to the printer driver. As a typical use-case for SVG is to draw on top of the background,
-  support of transparency by the target device is essential. But printer drivers generally do not support transparency,
-  even drivers like the Zebra ZDesigner which prints one large bitmap per page. While this can be partially worked
-  around with MaskBlt (if even implemented by the driver), the resulting print job is still much larger than with EMF and
-  the printed image looks terrible on monochrome printers.
+  commands, a whole bitmap is sent to the printer driver. As a typical use-case for EMF is to draw scalable graphic elements
+  without hiding already existing output in the whole output rectangle, SVG cannot replace EMF as s vector graphics format
+  for printing applications (at least not with this Direct2D technology).
 
 ## Notes
 
+- Printer drivers generally do not support transparency, even drivers like the Zebra ZDesigner which prints one large
+  bitmap per page. While this can be partially worked around with MaskBlt (if even implemented by the driver), the
+  resulting print job is still much larger than with EMF and the printed image looks terrible on monochrome printers.
+  Therefore, the ability to use MaskBlt is disabled in the source via "ifdef".
 - The implementation of both classes use GDI DIB sections as cache for the image to be rendered. This intermediate bitmap
-  is already scaled and rotated, and is therefore drawn to the GDI device context as fast as possible. This makes it
+  is already scaled and rotated, and is therefore drawn to the GDI device context as fast as possible. This makes it a
   good fit to generate large multi-page print jobs with such images, as also speed up the drawing on screen.
 - Do not try to handle the transparent .bmp format (DIBV5) as file or as clipboard format. While DIBV5 files are read
   correctly by a number of applications, there is nearly no working support for DIBV5 format over the clipboard.

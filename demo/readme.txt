@@ -1,3 +1,8 @@
+******
+For the SVG formats to be available at design time, you need to include the WindowsImaging unit
+in a design-time package and install the package in the IDE.
+******
+
 The demo has 4 TPicture components placed on the form:
 
 - Three components are containing SVG design-time images (i.e. contained within the .dfm file) using the TSvgImage
