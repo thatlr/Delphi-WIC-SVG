@@ -5,10 +5,10 @@ unit SVGImage;
 
   ISVG:
   - Represents a SVG image as readonly resource.
-  - Supports both the .svg and the .svgz format.
+  - Reads and writes both the .svg and the .svgz format.
   - Is thread-safe, but Direct2D is serializing actions to some degree due to the usage of a single factory
-    (which enables using the SVG resource in multiple threads).
-  - As of now, the Direct2D SVG decoder does not support text elements.
+    (which allows to use the SVG resource in multiple threads).
+  - Does not support "text" elements: https://learn.microsoft.com/en-us/windows/win32/direct2d/svg-support
 
   Direct2D does not require COM.
 
@@ -25,7 +25,6 @@ unit SVGImage;
 interface
 
 uses
-  Types,
   Windows,
   SysUtils,
   Classes,
@@ -38,22 +37,20 @@ type
 
   // Represents a SVG image as readonly and thread-safe resource.
   ISVG = interface
-    // property support:
-    function GetPixelSize: TSize;
-    function GetSource: TByteDynArray;
-
+    procedure SaveToStream(Dest: TStream; Compress: boolean);
     function CloneColorGraded(Color: TColor; Recursive: boolean): ISVG;
     procedure GetPixels(const Header: TBitmapInfoHeader; Pixels: pointer; AlphaFormat: TAlphaFormat; Rotation: TRotation; Background: TColor);
-
-    property PixelSize: TSize read GetPixelSize;
-    property Source: TByteDynArray read GetSource;
+    function PixelSize: TSize;
   end;
 
-function CreateSVG(const Source: TByteDynArray): ISVG;
+
+// Creates ISVG object from a SVG or SGVZ source file. Could throw an ESVGException if Windows does not yet contain the SVG support.
+function CreateSVG(Source: TStream): ISVG;
 
 implementation
 
 uses
+  ZLib,
   ActiveX,
   DX12.DCommon,
   DX12.DXGI,
@@ -65,6 +62,9 @@ const
   MSG_NO_SVG_SUPPORT = 'Windows SVG support is not available: ';
   MSG_PARSING_SVG_TEXT = 'Error parsing SVG text: ';
   MSG_INVALID_DIMENSIONS  = 'SVG file contains no viewbox or invalid dimensions';
+
+  // there is another clNone in ZLib:
+  clNone = Graphics.clNone;
 
 type
 
@@ -79,46 +79,50 @@ type
   //
   // To have real parallel threading, explicit thread management would be necessary, which is a no-go for general-purpose
   // TGraphic images (GUI usage, printing usage).
-  // To be able to reuse the ID2D1SvgDocument with temporary render targets as needed, we use one single factory (created
-  // for multi-threading) and software rendering. This scales not too well with multiple CPU cores, but allows to use
+  // To be able to reuse the ID2D1SvgDocument with temporary render targets as needed, we use one single factory created
+  // for multi-threading and software rendering. This scales not too well with many CPU cores, but allows to use
   // the ID2D1SvgDocument from any thread.
 
-  TSVG = class sealed(TInterfacedObject, ISVG)
+  TSVG = class sealed (TInterfacedObject, ISVG)
   strict private
     FSvgDoc: ID2D1SvgDocument;	// Direct2D resource: with software rendering, it is bound to the factory and not to the target
-    FSource: TByteDynArray;		// content of SVG or SGVZ source file
-    FWidth: single;				// viewport width, in pixels (the SVG view box width is mapped to this on drawing)
-    FHeight: single;			// viewport height, in pixels (the SVG view box height is mapped to this on drawing)
+    FSize: TD2D1_SIZE_F;		// viewport width&height, in pixels (the SVG view box is mapped to this on drawing)
 
     class procedure RecolorTree(const Element: ID2D1SvgElement; const NewColor: TD2D1_COLOR_F; Recursive: boolean); static;
 
     class var
-      FFactory: ID2D1Factory;
+      FFactory: ID2D1Factory;           // create as multi-threaded CPU-rendering factory
       FDeviceCtx: ID2D1DeviceContext5;	// used only for calling CreateSvgDocument(), CreateCompatibleRenderTarget() and CreateBitmap()
   private
     //>> ISVG
-    function GetPixelSize: TSize;
-    function GetSource: TByteDynArray;
-
+    procedure SaveToStream(Dest: TStream; Compress: boolean);
     function CloneColorGraded(Color: TColor; Recursive: boolean): ISVG;
     procedure GetPixels(const Header: TBitmapInfoHeader; Pixels: pointer; AlphaFormat: TAlphaFormat; Rotation: TRotation; Background: TColor);
+    function PixelSize: TSize;
     //<< ISVG
   public
-    constructor Create(const Source: TByteDynArray);
+    constructor Create(Source: TStream);
   end;
 
 
-  TReadMemoryStream = class sealed (TStream)
-  private
-    FPosition: Int64;
-    FSize: NativeInt;
-    FMemory: TByteDynArray;
+  // Delphi XE's TZCompressionStream is missing the constructor to specify gzip output.
+  // Dont know in which Delphi version it was addded.
+  {$ifdef Delphi101}
+  TGzipCompressStream = ZLib.TZCompressionStream;
+  {$else}
+  TGzipCompressStream = class sealed (TStream)
+  strict private
+    FDest: TStream;
+    FRec: ZLib.TZStreamRec;
+    FBuffer: array [uint16] of byte;
+    class function ZCheck(code: Integer): Integer; static;
   public
-    constructor Create(const Mem: TByteDynArray);
+    constructor Create(Dest: TStream; CompressionLevel: TZCompressionLevel; WindowBits: Integer);
+    destructor Destroy; override;
     function Read(var Buffer; Count: Longint): Longint; override;
     function Write(const Buffer; Count: Longint): Longint; override;
-    function Seek(const Offset: Int64; Origin: TSeekOrigin): Int64; override;
   end;
+  {$endif}
 
 
 function CreateSvgException(Err: DWORD; const Ctx: string): ESVGException;
@@ -142,47 +146,92 @@ begin
 end;
 
 
-{ TReadMemoryStream }
+{$ifndef Delphi101}
 
-constructor TReadMemoryStream.Create(const Mem: TByteDynArray);
+{ TGzipCompressStream }
+
+class function TGzipCompressStream.ZCheck(code: Integer): Integer;
 begin
-  inherited Create;
-  FMemory := Mem;
-  FSize := System.Length(Mem);
+  Result := code;
+  if Result < 0 then
+    raise EZCompressionError.Create(ZLib._z_errmsg[2 - Result]);
 end;
 
 
-function TReadMemoryStream.Read(var Buffer; Count: Longint): Longint;
+constructor TGzipCompressStream.Create(Dest: TStream; CompressionLevel: TZCompressionLevel; WindowBits: Integer);
+const
+  MemLevel = 8;
 begin
-  if (FPosition >= FSize) or (Count <= 0) then exit(0);
-  if Count > FSize - FPosition then Count := FSize - FPosition;
-  System.Move(FMemory[FPosition], Buffer, Count);
-  inc(FPosition, Count);
+  inherited Create;
+  FDest := Dest;
+
+  ZCheck(ZLib.DeflateInit2_(FRec, ZLib.ZLevels[compressionLevel], ZLib.Z_DEFLATED, WindowBits, MemLevel, ZLib.Z_DEFAULT_STRATEGY, ZLib.ZLIB_VERSION, sizeof(FRec)));
+
+  FRec.next_out := pointer(@FBuffer);
+  FRec.avail_out := sizeof(FBuffer);
+end;
+
+
+// Note: Destructors must not throw exceptions, but TStream is missing a Close or a Flush method, so we can only hope that
+// writing to FDest never throws.
+destructor TGzipCompressStream.Destroy;
+var
+  Status: integer;
+begin
+  if FRec.state <> nil then begin
+
+    // produce remaining output:
+    FRec.avail_in := 0;
+    repeat
+      Status := ZCheck(ZLib.deflate(FRec, Z_FINISH));
+      FDest.Write(FBuffer, sizeof(FBuffer) - FRec.avail_out);
+      FRec.next_out := pointer(@FBuffer);
+      FRec.avail_out := sizeof(FBuffer);
+    until Status <> Z_OK;
+
+    ZLib.deflateEnd(FRec);
+  end;
+
+  inherited;
+end;
+
+
+function TGzipCompressStream.Write(const Buffer; Count: Longint): Longint;
+begin
+  FRec.next_in := pointer(@Buffer);
+  FRec.avail_in := Count;
+
+  // process whole input buffer:
+  while FRec.avail_in > 0 do begin
+
+    // consume input, produce output:
+    ZCheck(ZLib.deflate(FRec, Z_NO_FLUSH));
+
+    if FRec.avail_out = 0 then begin
+      // write the filled buffer:
+      FDest.Write(FBuffer, sizeof(FBuffer));
+      FRec.next_out := pointer(@FBuffer);
+      FRec.avail_out := sizeof(FBuffer);
+    end;
+
+  end;
+
   Result := Count;
 end;
 
 
-function TReadMemoryStream.Write(const Buffer; Count: Longint): Longint;
+function TGzipCompressStream.Read(var Buffer; Count: Longint): Longint;
 begin
-  raise ENotImplemented.Create('Write');
+  Assert(false, 'Read');
+  Result := 0;
 end;
 
-
-function TReadMemoryStream.Seek(const Offset: Int64; Origin: TSeekOrigin): Int64;
-begin
-  case Origin of
-  TSeekOrigin.soBeginning: Result := Offset;
-  TSeekOrigin.soCurrent:   Result := FPosition + Offset;
-  else                     Result := FSize + Offset;
-  end;
-  if Result < 0 then Result := 0;
-  FPosition := Result;
-end;
+{$endif}
 
 
 { TSVG }
 
-constructor TSVG.Create(const Source: TByteDynArray);
+constructor TSVG.Create(Source: TStream);
 
   // Using Direct2D for server-side rendering: https://learn.microsoft.com/en-us/windows/win32/direct2d/server-side-rendering-overview
   // https://learn.microsoft.com/en-us/windows/win32/direct2d/resources-and-resource-domains:
@@ -226,13 +275,12 @@ var
   ViewBox: TD2D1_SVG_VIEWBOX;
 begin
   inherited Create;
-  FSource := Source;
 
   _CreateFactory;
 
   // need to store the interface, as CreateSvgDocument() does no ref-counting and therefore never call IUnknown.Release:
 //  Str := TMyMemoryStream.CreateReadonly(pointer(FSource), System.Length(FSource));
-  Str := TStreamAdapter.Create(TReadMemoryStream.Create(FSource), soOwned);
+  Str := TStreamAdapter.Create(Source, soReference);
 
   // parse the XML text:
   ChkHResCtx(FDeviceCtx.CreateSvgDocument(Str, DX12.D2D1.SizeF(100, 100), FSvgDoc), MSG_PARSING_SVG_TEXT);
@@ -241,19 +289,33 @@ begin
 
   // SVG contains explicit "width" and "height" and/or a "viewBox" (http://tavmjong.free.fr/INKSCAPE/MANUAL/html/Web-SVG-Positioning.html).
   // First try to use "width" and "height", and "viewbox" only as a fallback; otherwise some (badly designed) images are cropped:
-  if ActiveX.Failed(Root.GetAttributeValue('width', D2D1_SVG_ATTRIBUTE_POD_TYPE_FLOAT, PByte(@FWidth), sizeof(FWidth)))
-  or ActiveX.Failed(Root.GetAttributeValue('height', D2D1_SVG_ATTRIBUTE_POD_TYPE_FLOAT, PByte(@FHeight), sizeof(FHeight)))
+  if ActiveX.Failed(Root.GetAttributeValue('width', D2D1_SVG_ATTRIBUTE_POD_TYPE_FLOAT, PByte(@FSize.Width), sizeof(FSize.Width)))
+  or ActiveX.Failed(Root.GetAttributeValue('height', D2D1_SVG_ATTRIBUTE_POD_TYPE_FLOAT, PByte(@FSize.Height), sizeof(FSize.Height)))
   then begin
     ChkHResCtx(Root.GetAttributeValue('viewBox', D2D1_SVG_ATTRIBUTE_POD_TYPE_VIEWBOX, PByte(@ViewBox), sizeof(ViewBox)), MSG_INVALID_DIMENSIONS);
-    FWidth := ViewBox.Width;
-    FHeight := ViewBox.Height;
+    FSize.Width := ViewBox.Width;
+    FSize.Height := ViewBox.Height;
   end;
 
-  if (FWidth <= 0) or (FHeight <= 0) then
+  if (FSize.Width <= 0) or (FSize.Height <= 0) then
     raise CreateSvgException(ERROR_INVALID_PARAMETER, MSG_INVALID_DIMENSIONS);
 
   // set the "viewport" the same as the designed dimensions of the image:
-  ChkHRes(FSvgDoc.SetViewportSize(DX12.D2D1.SizeF(FWidth, FHeight)));
+  ChkHRes(FSvgDoc.SetViewportSize(FSize));
+end;
+
+
+// Writes the internal SVG representation to <Dest> in .svg or .svgz format.
+procedure TSVG.SaveToStream(Dest: TStream; Compress: boolean);
+var
+  Str: ActiveX.IStream;
+begin
+  if Compress then
+    Str := TStreamAdapter.Create(TGzipCompressStream.Create(Dest, TZCompressionLevel.zcFastest, 15 + 16 {+ 16 => gzip format}), soOwned)
+  else
+    Str := TStreamAdapter.Create(Dest, soReference);
+
+  FSvgDoc.Serialize(Str, nil);
 end;
 
 
@@ -261,32 +323,34 @@ end;
 // The color-grading only changes the Direct2D-internal representation; it is not saved by SaveToStream etc.
 function TSVG.CloneColorGraded(Color: TColor; Recursive: boolean): ISVG;
 var
-  tmp: TSVG;
+  tmp: TMemoryStream;
+  NewObj: TSVG;
   Root: ID2D1SvgElement;
   NewColor: TD2D1_COLOR_F;
 begin
-  tmp := TSVG.Create(FSource);
-  // assign immediately, to make the allocation exception-safe:
-  Result := tmp;
+  tmp := TMemoryStream.Create;
+  try
+    self.SaveToStream(tmp, false);
+    tmp.Position := 0;
+    NewObj := TSVG.Create(tmp);
+    // assign here to make the allocation exception-safe:
+    Result := NewObj;
+  finally
+    tmp.Free;
+  end;
 
   if Color <> clNone then begin
     NewColor.Init(Graphics.ColorToRGB(Color));
-    tmp.FSvgDoc.GetRoot(Root);
+    NewObj.FSvgDoc.GetRoot(Root);
     TSVG.RecolorTree(Root, NewColor, Recursive);
   end;
 end;
 
 
-function TSVG.GetPixelSize: TSize;
+function TSVG.PixelSize: TSize;
 begin
-  Result.cx := System.Round(FWidth);
-  Result.cy := System.Round(FHeight);
-end;
-
-
-function TSVG.GetSource: TByteDynArray;
-begin
-  Result := FSource;
+  Result.cx := System.Round(FSize.Width);
+  Result.cy := System.Round(FSize.Height);
 end;
 
 
@@ -454,9 +518,9 @@ begin
 
   // after rotation, the width and height of the SVG image should be [Size.cx, Size.cy]:
   if  Rotation in [TRotation.r0, TRotation.r180] then
-    Matrix := TD2D_MATRIX_3X2_F.Scale(Size.Width / FWidth, Size.Height / FHeight)
+    Matrix := TD2D_MATRIX_3X2_F.Scale(Size.Width / FSize.Width, Size.Height / FSize.Height)
   else
-    Matrix := TD2D_MATRIX_3X2_F.Scale(Size.Width / FHeight, Size.Height / FWidth);
+    Matrix := TD2D_MATRIX_3X2_F.Scale(Size.Width / FSize.Height, Size.Height / FSize.Width);
 
   Matrix := Matrix * TD2D_MATRIX_3X2_F.Rotation(Angles[Rotation]);
 
@@ -466,8 +530,11 @@ begin
   // Generally: It *might* be faster to use CreateWicBitmapRenderTarget() to draw directly into a WiC bitmap, created
   // via wicFactory->CreateBitmap(), and then use WIC bitmaps as cached bitmaps in WindowsImaging.pas. This would avoid
   // the memory copy from Direct2D to the <Pixels> memory, as also the explicit management for this memory.
+  // But the combination of DXGI_FORMAT_B8G8R8A8_UNORM with D2D1_ALPHA_MODE_STRAIGHT is not supported (see:
+  // "Supported Formats for WIC Bitmap Render Target" in
+  // https://learn.microsoft.com/en-us/windows/win32/direct2d/supported-pixel-formats-and-alpha-modes#supported-formats-for-wic-bitmap-render-target)
 
-  // create a render target to record drawing commands:
+  // create a render target to record drawing commands which are then executed on a ID2D1Bitmap:
   ChkHRes(FDeviceCtx.CreateCompatibleRenderTarget(
       nil,						// requested size of the target in DIP
       @Size,					// requested size of the render target in pixels
@@ -475,6 +542,8 @@ begin
       D2D1_COMPATIBLE_RENDER_TARGET_OPTIONS_NONE,
       RT
   ));
+
+  Assert(RT.GetAntialiasMode = D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
 
   RT.BeginDraw;
 
@@ -571,7 +640,7 @@ begin
 end;
 
 
-function CreateSVG(const Source: TByteDynArray): ISVG;
+function CreateSVG(Source: TStream): ISVG;
 begin
   Result := TSVG.Create(Source);
 end;

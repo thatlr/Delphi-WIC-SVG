@@ -52,9 +52,10 @@ uses
 procedure TfMainForm.FormCreate(Sender: TObject);
 var
   tmp: TWICImage;
+  Stream: TStream;
 begin
   if cSvgImage.Picture.Graphic = nil then begin
-	Application.MessageBox('No package is installed in the IDE which contains TSvgImage.', nil);
+	Application.MessageBox('Missing image in cSvgImage', nil);
 	Application.Terminate;
 	exit;
   end;
@@ -81,6 +82,10 @@ begin
   finally
     tmp.Free;
   end;
+
+  Stream := TFileStream.Create('..\Chessboard.svgz', fmCreate, fmShareDenyWrite);
+  (cMiddleImage.Picture.Graphic as TSvgImage).SaveToStream(Stream);
+  Stream.Free;
 
   cTimer.Enabled := true;
 end;

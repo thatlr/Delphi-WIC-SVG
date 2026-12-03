@@ -12,6 +12,8 @@ The demo has 4 TPicture components placed on the form:
   This involves rendering the SVG image to the exact dimensions of the client area of the containing TPicture component.
   The resulting bitmap features transparency and uses straight (not premultiplied) RGB. It is also saved to a file
   called "32bpp-BGRA-DIV5.bmp", so you can test loading such a bitmap file in other applications.
+  
+- In OnCreate, the middle SVG image is save via SaveToStream to a file "Chessboard.svgz".
 
 - After the main form is displayed, both the top left image (SVG) and the top right image (BMP) are rotated by 90°
   every second. This involves recreating the internal bitmap used as cache for drawing operations.

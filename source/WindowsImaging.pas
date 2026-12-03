@@ -66,6 +66,7 @@ unit WindowsImaging;
 
   TWICImage + TSvgImage:
   ======================
+  * Due to the use on an intermediate bitmap as cache, both classes draw anti-aliased images.
   * When a TPicture component is loading its picture from the dfm file (or from the binary resource at runtime), it is
     searching the class to load & display the picture via the unqualified class name (for example, 'TJPEGImage').
     This search is done in TFileFormatsList.FindClassName: It iterates backwards through the registered file formats,
@@ -509,34 +510,81 @@ end;
 
 
 // Helper for CopyPixels: Converts all pixels in a row from PBGRA to BGR, by adding the inverted alpha to all channels.
-// Saturated addition for each channel needed, as channel values could be one too large due to rounding in Direct2D/WIC.
+// Saturated addition for each channel is needed, as channel values could be one too large due to rounding in Direct2D/WIC.
 class procedure TMyFormatConverter.AddWhiteInRow(Pix: PRGBQuad; Count: int32);
 const
   Mask: array [0..3] of uint32 = ($03030303, $07070707, $0B0B0B0B, $0F0F0F0F);
 asm
-  // 32bit: EAX = Pix, EDX = Count  (first 3 integer parameters: EAX, EDX, ECX)
-  // 64bit: RCX = Pix, EDX = Count  (first 4 parameters: RCX, RDX, R8, R9 / XMM0..XMM3; RAX+R10+R11+XMM4+XMM5 can be freely used)
+  // 32bit: EAX = Pix, EDX = Count (first 3 integer parameters: EAX, EDX, ECX)
+  // 64bit: RCX = Pix, EDX = Count  (first 4 integer parameters: RCX, RDX, R8, R9 / XMM0..3; RAX+R10+R11+XMM4+XMM5 can be freely used)
+
+  {$if sizeof(pointer) = 8}
 
   MOVDQU XMM0, Mask             // load shuffle indexes (4 x 4 bytes)
+
   JMP @@2
 @@1:
-  {$if sizeof(pointer) = 8}
-  MOVD XMM1, [RCX + RDX * 4]
-  {$else}
-  MOVD XMM1, [EAX + EDX * 4]
-  {$ifend}
+  // 4 pixel/loop, nearly always on aligned addresses
+  MOVDQU XMM1, [RCX]            // load 128 bit
   PCMPEQD XMM2, XMM2            // all 128 bits := 1
   PXOR XMM2, XMM1               // XMM2 := not XMM1 (alpha := 255 - alpha)
   PSHUFB  XMM2, XMM0            // broadcasts byte 3, 7, 11, and 15 across their 32-bit lanes (SSSE3)
   PADDUSB XMM1, XMM2		    // saturated addition per byte, sets also Alpha to 255
-  {$if sizeof(pointer) = 8}
-  MOVD [RCX + RDX * 4], XMM1
-  {$else}
-  MOVD [EAX + EDX * 4], XMM1
-  {$ifend}
+  MOVDQU [RCX], XMM1            // store 128 bit
+  ADD RCX, 16
 @@2:
-  DEC EDX
+  SUB RDX, 4
   JGE @@1
+
+  ADD RDX, 4                     // undo last SUB
+
+  JMP @@4
+@@3:
+  // 1 pixel/loop, backwards
+  MOVD XMM1, [RCX + RDX * 4]    // load 32 bit
+  PCMPEQD XMM2, XMM2            // all 128 bits := 1
+  PXOR XMM2, XMM1               // XMM2 := not XMM1 (alpha := 255 - alpha)
+  PSHUFB  XMM2, XMM0            // broadcasts byte 3, 7, 11, and 15 across their 32-bit lanes (SSSE3)
+  PADDUSB XMM1, XMM2		    // saturated addition per byte, sets also Alpha to 255
+  MOVD [RCX + RDX * 4], XMM1    // store 32 bit
+@@4:
+  DEC RDX
+  JGE @@3
+
+  {$else}
+
+  MOVDQU XMM0, Mask             // load shuffle indexes (4 x 4 bytes)
+
+  JMP @@2
+@@1:
+  // 4 pixel/loop, nearly always on aligned addresses in EAX and EDX
+  MOVDQU XMM1, [EAX]            // load 128 bit
+  PCMPEQD XMM2, XMM2            // all 128 bits := 1
+  PXOR XMM2, XMM1               // XMM2 := not XMM1 (alpha := 255 - alpha)
+  PSHUFB  XMM2, XMM0            // broadcasts byte 3, 7, 11, and 15 across their 32-bit lanes (SSSE3)
+  PADDUSB XMM1, XMM2		    // saturated addition per byte, sets also Alpha to 255
+  MOVDQU [EAX], XMM1            // store 128 bit
+  ADD EAX, 16
+@@2:
+  SUB EDX, 4
+  JGE @@1
+
+  ADD EDX, 4                    // undo last SUB
+
+  JMP @@4
+@@3:
+  // 1 pixel/loop, backwards
+  MOVD XMM1, [EAX + EDX * 4]    // load 32 bit
+  PCMPEQD XMM2, XMM2            // all 128 bits := 1
+  PXOR XMM2, XMM1               // XMM2 := not XMM1 (alpha := 255 - alpha)
+  PSHUFB  XMM2, XMM0            // broadcasts byte 3, 7, 11, and 15 across their 32-bit lanes (SSSE3)
+  PADDUSB XMM1, XMM2		    // saturated addition per byte, sets also Alpha to 255
+  MOVD [EAX + EDX * 4], XMM1    // store 32 bit
+@@4:
+  DEC EDX
+  JGE @@3
+
+  {$ifend}
 end;
 
 
@@ -684,6 +732,16 @@ begin
 end;
 
 
+// This method expects <RequireBitmap> to do the complete transformation defined at the DC (rotation, scaling, translation),
+// so the printer driver doesn't have to do it itself. The produced bitmap is then drawn onto <hDst> as an 1:1 pixel copy
+// via AlphaBlend(), SetDIBitsToDevice() or MaskBlt(), respectively.
+// The bitmap produced by <RequireBitmap> is reused if possible.
+// It is limited to 0°, 90°, 180° and 270° DC rotations.
+//
+// For opaque images, this implements StretchBlt() by using SetDIBitsToDevice(), to work around at bug in at least the
+// Zebra ZDesigner printer driver: It offsets the rendered image by one pixel, cropping the image at the top and printing
+// a dark line below the image when the DC contains a 90° or a 270° rotation (set by SetWorldTransform), and a white line
+// for 0° and 180° respectively.
 class procedure TCacheBitmap.Draw(hDst: HDC; const Rect: TRect; Opacity: byte; ImageHasAlpha: boolean; Rotation: TRotation; RequireBitmap: TRequireBitmap);
 
   // display drivers and compatible bitmap => always, printer drivers => only when GetDeviceCaps() signals this:
@@ -896,12 +954,6 @@ begin
 
   self.Create(Width, Height, Rotation, BitmapFmt);
 
-  // "Alpha Mode for Render Targets": "Regardless of the alpha mode setting, a render target's contents support transparency." what???
-
-  // Direct2D render targets do not support "straight alpha" with WIC bitmaps => render into a ID2D1Bitmap
-  // "Supported Formats for WIC Bitmap Render Target"
-  // https://learn.microsoft.com/en-us/windows/win32/direct2d/supported-pixel-formats-and-alpha-modes#supported-formats-for-wic-bitmap-render-target
-
   case FBitmapFmt of
   bfOpaque:       begin AlphaFormat := afIgnored;       Background := clWhite; end;
   bfStraightBGRA: begin AlphaFormat := afDefined;       Background := clNone; end;
@@ -919,11 +971,11 @@ end;
 
 {$ifdef UseMaskBltForTransparentImages}
 
-// Saturated addition for each channel needed, as channel values could be one too large due to rounding in Direct2D/WIC.
+// Saturated addition for each channel is needed, as channel values could be one too large due to rounding in Direct2D/WIC.
 class procedure TCacheBitmap.AddWhite(Pix: PRGBQuad; White: byte);
 asm
   // 32bit: EAX = Pix, DL = White  (first 3 integer parameters: EAX, EDX, ECX)
-  // 64bit: RCX = Pix, DL = White  (first 4 integer parameters: RCX, RDX, R8, R9; RAX+R10+R11+XMM4+XMM5 can be freely used)
+  // 64bit: RCX = Pix, DL = White  (first 4 parameters: RCX, RDX, R8, R9 / XMM0..XMM3; RAX+R10+R11+XMM4+XMM5 can be freely used)
 
   {$if sizeof(pointer) = 8}
   MOVD XMM4, [RCX]
@@ -935,7 +987,7 @@ asm
   SHL EDX, 8
   MOV DL, DH
   MOVD XMM5, EDX
-  PADDUSB XMM4, XMM5		// saturated addition per byte (SSE2)
+  PADDUSB XMM4, XMM5		// saturated addition per byte (SSE2), does not change alpha
   {$if sizeof(pointer) = 8}
   MOVD [RCX], XMM4
   {$else}
@@ -977,7 +1029,7 @@ begin
   FMaskHandle := Windows.CreateDIBSection(0, PBitmapInfo(@Header)^, DIB_RGB_COLORS, pointer(MonoPixels), 0, 0);
   Win32Check(FMaskHandle <> 0);
 
-  // Loop through the pixels to fill the mask bitmap and to mix with white (as background color), so it looks correct
+  // Loop through the pixels to fill the mask bitmap and to mix with white as background color, so it looks correct
   // on paper. Therefore, the pixels are no longer premultiplied, but opaque.
 
   Pixels := FPixels;
@@ -1113,7 +1165,7 @@ end;
 //   rendered on a defined opaque background (preferrable with a selectable color), to support paper and light vs. dark
 //   GUI theming. The resulting opaque image to be saved would have straight RGB.
 //
-// * When drawing a TBitmap to a canvas, the VCL would need to use different drawing primitives, depending on the support
+// * When drawing a TBitmap to a canvas, the VCL would need to use different drawing primitives depending on the support
 //   of AlphaBlend() by the destination device. But it always uses AlphaBlend when the specific content has transparency
 //   (Transparent = false and SupportsPartialTransparency = true) which works on screen DCs and memory DCs, but fails on
 //   printer DCs.
@@ -1318,7 +1370,7 @@ begin
 
   if Dest is TBitmap then begin
     // For drawing on screen, premultiplied alpha is preferrable (expected by TransparentBlt).
-    // For saving into a file or to the clipboard, straight alpha is to used.
+    // For saving into a file or to the clipboard, straight alpha must be used.
     if FWithAlpha then
       self.RequireBitmap(FWidth, FHeight, FRotation, bfPremultBGRA)
     else
@@ -1331,7 +1383,7 @@ begin
 end;
 
 
-// Property Rotation: Controls drawing and SaveToStream/SaveToFile/SaveToClipboardFormat.
+// Property Rotation: Controls drawing and behavior of SaveToStream/SaveToFile/SaveToClipboardFormat/Assign.
 procedure TWICImage.SetRotation(Value: TRotation);
 begin
   if FRotation = Value then exit;
@@ -1354,20 +1406,13 @@ end;
 
 // Overrides TGraphic.DrawTransparent.
 //
-// This implements StretchBlt() by using SetDIBitsToDevice(), to work around at bug in at least the Zebra ZDesigner
-// printer driver: It offsets the rendered image by one pixel, cropping the image at the top and printing a dark line
-// below the image when the DC contains a 90° or a 270° rotation (set by SetWorldTransform), and a white line for 0°
-// and 180° respectively.
-// This method performs the complete transformation defined at the DC (rotation, scaling, translation), so the printer
-// driver doesn't have to do it itself. Is is limited to 0°, 90°, 180° and 270° rotations.
-//
 // Canvas: Destination of the rendering.
 // Rect: Positon and size to draw the image to <Canvas>, in the Logical Units as currently set in <Canvas>.
 // Opacity: Adds overall transparency to the drawn image (0 = fully transparent, 255 = draw original colors,
 //   in-between = make everything transparent).
 procedure TWICImage.DrawTransparent(Canvas: TCanvas; const Rect: TRect; Opacity: byte);
 begin
-  if not self.Empty  then
+  if not self.Empty then
     TCacheBitmap.Draw(Canvas.Handle, Rect, Opacity, FWithAlpha, FRotation, self.RequireBitmap);
 end;
 
@@ -1918,7 +1963,7 @@ begin
 end;
 
 
-// Property Rotation: Controls drawing and SaveToStream/SaveToFile/SaveToClipboardFormat.
+// Property Rotation: Controls drawing and behavior of SaveToStream/SaveToFile/SaveToClipboardFormat/Assign.
 procedure TSvgImage.SetRotation(Value: TRotation);
 begin
   if FRotation = Value then exit;
@@ -1960,13 +2005,6 @@ end;
 // (a) Direct2D does not draw to printer DCs at all => Solution: rendering into an intermediate bitmap.
 // (b) Drawing big SVGs takes time => Solution: caching the intermediate bitmap.
 //
-// This implements StretchBlt() by using SetDIBitsToDevice(), to work around at bug in at least the Zebra ZDesigner
-// printer driver: It offsets the rendered image by one pixel, cropping the image at the top and printing a dark line
-// below the image when the DC contains a 90° or a 270° rotation (set by SetWorldTransform), and a white line for 0°
-// and 180° respectively.
-// This method performs the complete transformation defined at the DC (rotation, scaling, translation), so the printer
-// driver doesn't have to do it itself. Is is limited to 0°, 90°, 180° and 270° rotations.
-//
 // Canvas: Destination of the rendering.
 // Rect: Positon and size to draw the image to <Canvas>, in the Logical Units as currently set in <Canvas>.
 // Opacity: Adds overall transparency to the drawn image (0 = fully transparent, 255 = draw original colors,
@@ -1978,20 +2016,12 @@ begin
 end;
 
 
+// The stream must provide data in the .svg or a .svgz file format.
 procedure TSvgImage.LoadFromStream(Stream: TStream);
-var
-  Source: TByteDynArray;
-  Size: uint32;
 begin
   try
     self.MakeEmpty;
-
-    Size := Stream.Size - Stream.Position;
-    System.SetLength(Source, Size);
-    if uint32(Stream.Read(pointer(Source)^, Size)) < Size then
-      raise InvalidOperation('EOF in stream');
-
-    FSVG := SVGImage.CreateSVG(Source);
+    FSVG := SVGImage.CreateSVG(Stream);
     FPixelSize := FSVG.PixelSize;
   finally
     self.Changed(self);
@@ -1999,15 +2029,12 @@ begin
 end;
 
 
+// Writes a newly created XML representation as .svgz file format.
 // When Empty is true, nothing is written (like TBitmap).
 procedure TSvgImage.SaveToStream(Stream: TStream);
-var
-  Source: TByteDynArray;
 begin
-  if self.Empty then exit;
-
-  Source := FSVG.Source;
-  Stream.Write(pointer(Source)^, System.Length(Source));
+  if not self.Empty then
+    FSVG.SaveToStream(Stream, true);
 end;
 
 
@@ -2053,7 +2080,8 @@ begin
 
   Mem := TMemoryStream.Create;
   try
-    self.SaveToStream(Mem);
+    if not self.Empty then
+      FSVG.SaveToStream(Mem, false);
 
     AData := Windows.GlobalAlloc(GMEM_MOVEABLE, Mem.Size);
     Win32Check(AData <> 0);
@@ -2188,4 +2216,8 @@ end;
 initialization
   TPicture.RegisterFileFormat('svg', TSvgImage.ClipboardFmt, TSvgImage);
   TPicture.RegisterFileFormat('svgz', TSvgImage.ClipboardFmt, TSvgImage);
+finalization
+  // must be done to prevent Access Violations when closing Delphi 12 with a design-time package containing
+  // this unit:
+  TPicture.UnregisterGraphicClass(TSvgImage);
 end.

@@ -58,6 +58,7 @@ Notes:
 
 ## Notes
 
+- Due to the use of an intermediate bitmap as a cache, both classes draw anti-aliased images.
 - Printer drivers generally do not support transparency, even drivers like the Zebra ZDesigner which prints one large
   bitmap per page. While this can be partially worked around with MaskBlt (if even implemented by the driver), the
   resulting print job is still much larger than with EMF and the printed image looks terrible on monochrome printers.
