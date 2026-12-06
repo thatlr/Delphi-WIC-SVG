@@ -91,7 +91,7 @@ type
     class procedure RecolorTree(const Element: ID2D1SvgElement; const NewColor: TD2D1_COLOR_F; Recursive: boolean); static;
 
     class var
-      FFactory: ID2D1Factory;           // create as multi-threaded CPU-rendering factory
+      FFactory: ID2D1Factory;           // created as multi-threaded CPU-rendering factory
       FDeviceCtx: ID2D1DeviceContext5;	// used only for calling CreateSvgDocument(), CreateCompatibleRenderTarget() and CreateBitmap()
   private
     //>> ISVG
@@ -269,6 +269,13 @@ constructor TSVG.Create(Source: TStream);
     end;
   end;
 
+  // get the value of the attribute <Name> without triggering a debug break in Direct2D debug mode if it does not exist, like
+  // "D2D DEBUG ERROR - The attribute name 'width' is not specified on this element."
+  function _GetAttrVal(const Elem: ID2D1SvgElement; Name: PWideChar; out Value: single): boolean;
+  begin
+    Result := Elem.IsAttributeSpecified(Name, nil) and ActiveX.Succeeded(Elem.GetAttributeValue(Name, D2D1_SVG_ATTRIBUTE_POD_TYPE_FLOAT, PByte(@Value), sizeof(Value)));
+  end;
+
 var
   Str: ActiveX.IStream;
   Root: ID2D1SvgElement;
@@ -289,8 +296,7 @@ begin
 
   // SVG contains explicit "width" and "height" and/or a "viewBox" (http://tavmjong.free.fr/INKSCAPE/MANUAL/html/Web-SVG-Positioning.html).
   // First try to use "width" and "height", and "viewbox" only as a fallback; otherwise some (badly designed) images are cropped:
-  if ActiveX.Failed(Root.GetAttributeValue('width', D2D1_SVG_ATTRIBUTE_POD_TYPE_FLOAT, PByte(@FSize.Width), sizeof(FSize.Width)))
-  or ActiveX.Failed(Root.GetAttributeValue('height', D2D1_SVG_ATTRIBUTE_POD_TYPE_FLOAT, PByte(@FSize.Height), sizeof(FSize.Height)))
+  if not _GetAttrVal(Root, 'width', FSize.Width) or not _GetAttrVal(Root, 'height', FSize.Height)
   then begin
     ChkHResCtx(Root.GetAttributeValue('viewBox', D2D1_SVG_ATTRIBUTE_POD_TYPE_VIEWBOX, PByte(@ViewBox), sizeof(ViewBox)), MSG_INVALID_DIMENSIONS);
     FSize.Width := ViewBox.Width;
